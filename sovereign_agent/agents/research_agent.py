@@ -46,7 +46,10 @@ The agent picks up the new capability automatically — no other changes needed.
 
 import json
 import os
+from typing import Any
+
 from dotenv import load_dotenv
+from langchain_core.messages import BaseMessage
 from langchain_openai import ChatOpenAI
 from langgraph.prebuilt import create_react_agent
 
@@ -69,7 +72,7 @@ load_dotenv()
 llm = ChatOpenAI(
     base_url="https://api.tokenfactory.nebius.com/v1/",
     api_key=os.getenv("NEBIUS_KEY"),
-    model="meta-llama/Llama-3.3-70B-Instruct",
+    model="nvidia/nemotron-3-super-120b-a12b",
     temperature=0,
 )
 
@@ -87,6 +90,22 @@ TOOLS = [
 # Build the agent once at module load time.
 # Rebuilding it on every call would be wasteful.
 _agent = create_react_agent(llm, TOOLS)
+
+
+# ─── Trace parsing helpers ────────────────────────────────────────────────────
+
+def _extract_tool_calls(message: BaseMessage) -> list[dict[str, Any]]:
+    """Extract structured tool-call entries from a LangChain message."""
+    calls: list[dict[str, Any]] = []
+
+    native_calls = getattr(message, "tool_calls", None) or []
+    for call in native_calls:
+        if isinstance(call, dict) and call.get("name"):
+            calls.append({
+                "tool": call["name"],
+                "args": call.get("args", {}),
+            })
+    return calls
 
 
 # ─── Public interface ─────────────────────────────────────────────────────────
@@ -122,16 +141,11 @@ def run_research_agent(task: str, max_turns: int = 8) -> dict:
         role    = getattr(m, "type", "unknown")
         content = m.content
 
-        # Tool-call messages have structured list content
-        if isinstance(content, list):
-            for block in content:
-                if isinstance(block, dict) and block.get("type") == "tool_use":
-                    entry = {
-                        "tool": block["name"],
-                        "args": block.get("input", {}),
-                    }
-                    tool_calls_made.append(entry)
-                    full_trace.append({"role": "tool_call", **entry})
+        tool_calls = _extract_tool_calls(m)
+        if tool_calls:
+            for entry in tool_calls:
+                tool_calls_made.append(entry)
+                full_trace.append({"role": "tool_call", **entry})
             continue
 
         if content:
