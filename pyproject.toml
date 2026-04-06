@@ -2,7 +2,7 @@
 name = "sovereign-agent-lab"
 version = "0.1.0"
 description = "Build your Sovereign Agent — LangGraph automator or Rasa digital employee"
-requires-python = ">=3.12"
+requires-python = "~=3.12.0"
 dependencies = [
     # Nebius / OpenAI-compatible client
     "openai>=1.30.0",
@@ -39,6 +39,10 @@ packages = ["sovereign_agent", "sovereign_agent.tools", "sovereign_agent.agents"
 [tool.uv]
 # uv manages the virtual environment. Run `uv sync` to create it.
 # Run `uv sync --extra test` to also install pytest.
+
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+default = true
 dev-dependencies = [
     "pytest>=8.0.0",
     "ruff>=0.9.0",
