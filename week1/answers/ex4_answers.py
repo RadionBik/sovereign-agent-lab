@@ -52,9 +52,8 @@ WEEK_5_ARCHITECTURE = """
 - A planner component should break open-ended tasks like venue research into smaller steps because that is where autonomous reasoning is actually useful.
 - An executor agent should handle the concrete tool-calling work because it can run the planner's steps cheaply and repeatedly without mixing planning and execution.
 - A shared MCP tool server should sit underneath the research system so venue search, booking data, and later external integrations live behind one interface instead of being duplicated across workers.
-- A filesystem memory layer should store previous searches, constraints, and outcomes so the autonomous agent does not start from zero every time Rod sends a similar request.
+- A filesystem memory layer should store previous searches and outcomes so the autonomous agent does not start from zero every time Rod sends a similar request.
 - An event loop or scheduler should trigger the agent from WhatsApp, API, or file events because Track A is meant to run as a headless automator rather than a turn-by-turn assistant.
-- An observability and safety layer should log prompts, tool calls, failures, costs, and guardrail decisions so I can debug bad runs and keep the autonomous loop under control.
 """
 
 # ── The guiding question ───────────────────────────────────────────────────
