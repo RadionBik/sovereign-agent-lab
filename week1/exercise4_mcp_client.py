@@ -46,6 +46,7 @@ from langgraph.prebuilt import create_react_agent
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from pydantic import Field, create_model
+from sovereign_agent.agents.trace_utils import extract_trace_from_messages
 
 load_dotenv()
 
@@ -127,39 +128,7 @@ async def discover_tools(server_script: str) -> list:
                 tools.append(lc_tool)
             return tools, [t.name for t in raw.tools]
 
-
 # ─── Agent queries ────────────────────────────────────────────────────────────
-
-def _extract_tool_calls(message: Any) -> list[dict[str, Any]]:
-    calls: list[dict[str, Any]] = []
-    native_calls = getattr(message, "tool_calls", None) or []
-    for call in native_calls:
-        if isinstance(call, dict) and call.get("name"):
-            calls.append({
-                "tool": call["name"],
-                "args": call.get("args", {}),
-            })
-    return calls
-
-
-def extract_trace(result: dict) -> list:
-    trace = []
-    for m in result["messages"]:
-        role    = getattr(m, "type", "unknown")
-        content = m.content
-        tool_calls = _extract_tool_calls(m)
-        if tool_calls:
-            for entry in tool_calls:
-                trace.append({"role": "tool_call", **entry})
-            continue
-        if isinstance(content, list):
-            for block in content:
-                if isinstance(block, dict) and block.get("type") == "tool_use":
-                    trace.append({"role": "tool_call", "tool": block["name"],
-                                  "args": block.get("input", {})})
-        elif content:
-            trace.append({"role": role, "content": str(content)})
-    return trace
 
 
 def print_trace(trace: list) -> None:
@@ -200,7 +169,7 @@ async def main() -> None:
         {"messages": [("user", q1)]},
         config={"recursion_limit": 8},
     )
-    trace1 = extract_trace(r1)
+    trace1 = extract_trace_from_messages(r1["messages"])
     print_trace(trace1)
     output["queries"]["query_1"] = {"query": q1, "trace": trace1}
 
@@ -213,7 +182,7 @@ async def main() -> None:
         {"messages": [("user", q2)]},
         config={"recursion_limit": 8},
     )
-    trace2 = extract_trace(r2)
+    trace2 = extract_trace_from_messages(r2["messages"])
     print_trace(trace2)
     output["queries"]["query_2"] = {"query": q2, "trace": trace2}
 

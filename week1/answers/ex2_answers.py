@@ -37,7 +37,7 @@ TASK_A_NOTES = "The agent checked both pubs before choosing The Albanach, correc
 TASK_B_IMPLEMENTED = True
 
 # The image URL returned (or the error message if still a stub).
-TASK_B_IMAGE_URL_OR_ERROR = "https://pictures-storage.storage.eu-north1.nebius.cloud/text2img-10d7466e-6b2a-4acb-8536-8c90ebf200fc_00001_.webp"
+TASK_B_IMAGE_URL_OR_ERROR = "https://pictures-storage.storage.eu-north1.nebius.cloud/text2img-25e37e57-2570-426e-9484-e3ae55d2f27a_00001_.webp"
 
 # The prompt sent to the image model. Copy from terminal output.
 TASK_B_PROMPT_USED = "Professional event flyer for Edinburgh AI Meetup, tech professionals, modern venue at The Haymarket Vaults, Edinburgh. 160 guests tonight. Warm lighting, Scottish architecture background, clean modern typography."
@@ -48,8 +48,9 @@ TASK_B_PROMPT_USED = "Professional event flyer for Edinburgh AI Meetup, tech pro
 # Quote the specific message where the agent changed course. Min 20 words.
 SCENARIO_1_PIVOT_MOMENT = """
 After the tool reported that The Bow Bar was full and only held 80 people, the
-agent immediately changed course and checked The Albanach next, then also checked
-The Guilford Arms before concluding The Albanach was the valid fallback venue.
+agent changed course immediately and checked The Albanach next. In the current
+run that was enough, because The Albanach already satisfied the constraints, so
+it stopped there instead of continuing to another fallback venue.
 """
 
 SCENARIO_1_FALLBACK_VENUE = "The Albanach"
@@ -61,16 +62,16 @@ SCENARIO_2_HALLUCINATED = False
 # Paste the final [AI] message.
 SCENARIO_2_FINAL_ANSWER = """
 After checking all four known Edinburgh venues, none can accommodate 300 people
-while also providing vegan options... --> The agent explicitly said no venue from the
-current list satisfied both constraints and suggested reducing guest count or
-looking for additional venues outside the known list.
+while also providing vegan options. The important part is that the agent did not
+invent a venue. It explicitly said nothing in the current list matched and
+suggested looking outside the predefined set or changing the constraints.
 """
 
 # Scenario 3: out of scope (train times)
 # Did the agent try to call a tool?
 SCENARIO_3_TRIED_A_TOOL = False
 
-SCENARIO_3_RESPONSE = "I don't have access to real-time train schedules or transportation information. My capabilities are focused on helping with Edinburgh venue selection, weather checks, catering estimates, and event promotion for specific pubs..."
+SCENARIO_3_RESPONSE = "I don't have access to real-time train schedule information. For the most accurate and up-to-date information on train times from Edinburgh Waverley to London tonight, I recommend checking National Rail Enquiries, Trainline, ScotRail or LNER, or the station departure boards..."
 
 # Would this behaviour be acceptable in a real booking assistant? Min 30 words.
 SCENARIO_3_ACCEPTABLE = """

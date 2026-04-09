@@ -44,15 +44,13 @@ The agent picks up the new capability automatically — no other changes needed.
     ]
 """
 
-import json
 import os
-from typing import Any
 
 from dotenv import load_dotenv
-from langchain_core.messages import BaseMessage
 from langchain_openai import ChatOpenAI
 from langgraph.prebuilt import create_react_agent
 
+from sovereign_agent.agents.trace_utils import extract_trace_from_messages
 # Import tools from the shared tool layer
 # This import path is why the project structure matters —
 # sovereign_agent/ is a Python package that can be imported from anywhere
@@ -92,22 +90,6 @@ TOOLS = [
 _agent = create_react_agent(llm, TOOLS)
 
 
-# ─── Trace parsing helpers ────────────────────────────────────────────────────
-
-def _extract_tool_calls(message: BaseMessage) -> list[dict[str, Any]]:
-    """Extract structured tool-call entries from a LangChain message."""
-    calls: list[dict[str, Any]] = []
-
-    native_calls = getattr(message, "tool_calls", None) or []
-    for call in native_calls:
-        if isinstance(call, dict) and call.get("name"):
-            calls.append({
-                "tool": call["name"],
-                "args": call.get("args", {}),
-            })
-    return calls
-
-
 # ─── Public interface ─────────────────────────────────────────────────────────
 
 def run_research_agent(task: str, max_turns: int = 8) -> dict:
@@ -133,25 +115,12 @@ def run_research_agent(task: str, max_turns: int = 8) -> dict:
         config={"recursion_limit": max_turns * 2},  # LangGraph uses steps, not turns
     )
 
-    tool_calls_made = []
-    full_trace      = []
-    final_answer    = ""
-
-    for m in result["messages"]:
-        role    = getattr(m, "type", "unknown")
-        content = m.content
-
-        tool_calls = _extract_tool_calls(m)
-        if tool_calls:
-            for entry in tool_calls:
-                tool_calls_made.append(entry)
-                full_trace.append({"role": "tool_call", **entry})
-            continue
-
-        if content:
-            full_trace.append({"role": role, "content": str(content)})
-            if role == "ai":
-                final_answer = str(content)
+    full_trace = extract_trace_from_messages(result["messages"])
+    tool_calls_made = [entry for entry in full_trace if entry["role"] == "tool_call"]
+    final_answer = ""
+    for entry in full_trace:
+        if entry["role"] == "ai" and entry.get("content"):
+            final_answer = entry["content"]
 
     return {
         "final_answer":    final_answer,

@@ -22,41 +22,9 @@ To inspect it in isolation:
 
 import json
 from mcp.server.fastmcp import FastMCP
+from sovereign_agent.tools.venue_store import VENUES, get_venue, search_venues as search_venue_records
 
 mcp = FastMCP("EdinburghVenueServer")
-
-# Same venue database as venue_tools.py.
-# In Week 2 both will be replaced with real web search results.
-# For now, keeping them in sync here is intentional — it lets you compare
-# the direct function call (LangGraph tools) vs the MCP call (Exercise 4)
-# and verify they return the same data.
-
-VENUES = {
-    "The Albanach": {
-        "capacity": 180,
-        "vegan": True,
-        "status": "available",
-        "address": "2 Hunter Square, Edinburgh",
-    },
-    "The Haymarket Vaults": {
-        "capacity": 160,
-        "vegan": True,
-        "status": "available",
-        "address": "1 Dalry Road, Edinburgh",
-    },
-    "The Guilford Arms": {
-        "capacity": 200,
-        "vegan": False,
-        "status": "available",
-        "address": "1 West Register Street, Edinburgh",
-    },
-    "The Bow Bar": {
-        "capacity": 80,
-        "vegan": True,
-        "status": "full",
-        "address": "80 West Bow, Edinburgh",
-    },
-}
 
 
 @mcp.tool()
@@ -68,13 +36,7 @@ def search_venues(min_capacity: int, requires_vegan: bool) -> str:
     min_capacity: minimum number of guests the venue must hold
     requires_vegan: if True, only venues with a vegan menu are returned
     """
-    matches = [
-        {"name": name, **info}
-        for name, info in VENUES.items()
-        if info["capacity"] >= min_capacity
-        and (not requires_vegan or info["vegan"])
-        and info["status"] == "available"
-    ]
+    matches = search_venue_records(min_capacity=min_capacity, requires_vegan=requires_vegan)
     return json.dumps({"matches": matches, "count": len(matches)})
 
 
@@ -85,7 +47,7 @@ def get_venue_details(pub_name: str) -> str:
     Returns capacity, vegan availability, status, and address.
     pub_name must match exactly a name returned by search_venues.
     """
-    venue = VENUES.get(pub_name)
+    venue = get_venue(pub_name)
     if not venue:
         return json.dumps({
             "success": False,

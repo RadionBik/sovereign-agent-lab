@@ -39,40 +39,7 @@ import os
 import requests
 from langchain_core.tools import tool
 from openai import OpenAI
-
-# ─── Venue database ───────────────────────────────────────────────────────────
-# In Week 2 this gets replaced with a real web search.
-# For now, it's a small hardcoded database so we can focus on the agent loop.
-#
-# Key design note: The Bow Bar has status="full". This is intentional —
-# it creates a realistic failure case for the agent to navigate.
-
-VENUES = {
-    "The Albanach": {
-        "capacity": 180,
-        "vegan": True,
-        "status": "available",
-        "address": "2 Hunter Square, Edinburgh",
-    },
-    "The Haymarket Vaults": {
-        "capacity": 160,
-        "vegan": True,
-        "status": "available",
-        "address": "1 Dalry Road, Edinburgh",
-    },
-    "The Guilford Arms": {
-        "capacity": 200,
-        "vegan": False,
-        "status": "available",
-        "address": "1 West Register Street, Edinburgh",
-    },
-    "The Bow Bar": {
-        "capacity": 80,
-        "vegan": True,
-        "status": "full",
-        "address": "80 West Bow, Edinburgh",
-    },
-}
+from sovereign_agent.tools.venue_store import VENUES, get_venue
 
 
 @tool
@@ -88,7 +55,7 @@ def check_pub_availability(
     Do NOT use this to browse or search — you must already know the pub name.
     Known venues: The Albanach, The Haymarket Vaults, The Guilford Arms, The Bow Bar.
     """
-    venue = VENUES.get(pub_name)
+    venue = get_venue(pub_name)
     if not venue:
         return json.dumps({
             "success": False,

@@ -11,7 +11,7 @@ TOOLS_DISCOVERED = ["search_venues", "get_venue_details"]
 
 QUERY_1_VENUE_NAME    = "The Haymarket Vaults"
 QUERY_1_VENUE_ADDRESS = "1 Dalry Road, Edinburgh"
-QUERY_2_FINAL_ANSWER  = "Sorry, need more steps to process this request."
+QUERY_2_FINAL_ANSWER  = "I searched the Edinburgh venue database for venues that can hold at least 300 guests with a vegan menu, and there are currently no matches."
 
 # ── The experiment ─────────────────────────────────────────────────────────
 # Required: modify venue_server.py, rerun, revert.
