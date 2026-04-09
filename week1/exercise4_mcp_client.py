@@ -37,6 +37,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 from langchain_core.tools import StructuredTool
@@ -44,6 +45,7 @@ from langchain_openai import ChatOpenAI
 from langgraph.prebuilt import create_react_agent
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from pydantic import Field, create_model
 
 load_dotenv()
 
@@ -78,6 +80,28 @@ def _make_mcp_caller(tool_name: str, server_script: str):
     return call
 
 
+def _build_args_schema(tool: Any):
+    schema = getattr(tool, "inputSchema", None) or getattr(tool, "input_schema", None) or {}
+    properties = schema.get("properties", {})
+    required = set(schema.get("required", []))
+
+    type_map = {
+        "string": str,
+        "integer": int,
+        "number": float,
+        "boolean": bool,
+    }
+
+    fields = {}
+    for name, spec in properties.items():
+        py_type = type_map.get(spec.get("type"), Any)
+        default = ... if name in required else None
+        fields[name] = (py_type, Field(default=default, description=spec.get("description", "")))
+
+    model_name = f"{tool.name}Arguments"
+    return create_model(model_name, **fields)
+
+
 async def discover_tools(server_script: str) -> list:
     """
     Connect once, list all tools, and wrap each as a LangChain StructuredTool.
@@ -93,10 +117,12 @@ async def discover_tools(server_script: str) -> list:
             raw   = await session.list_tools()
             tools = []
             for t in raw.tools:
+                args_schema = _build_args_schema(t)
                 lc_tool = StructuredTool.from_function(
                     func=_make_mcp_caller(t.name, server_script),
                     name=t.name,
                     description=t.description or f"MCP tool: {t.name}",
+                    args_schema=args_schema,
                 )
                 tools.append(lc_tool)
             return tools, [t.name for t in raw.tools]
@@ -104,11 +130,28 @@ async def discover_tools(server_script: str) -> list:
 
 # ─── Agent queries ────────────────────────────────────────────────────────────
 
+def _extract_tool_calls(message: Any) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+    native_calls = getattr(message, "tool_calls", None) or []
+    for call in native_calls:
+        if isinstance(call, dict) and call.get("name"):
+            calls.append({
+                "tool": call["name"],
+                "args": call.get("args", {}),
+            })
+    return calls
+
+
 def extract_trace(result: dict) -> list:
     trace = []
     for m in result["messages"]:
         role    = getattr(m, "type", "unknown")
         content = m.content
+        tool_calls = _extract_tool_calls(m)
+        if tool_calls:
+            for entry in tool_calls:
+                trace.append({"role": "tool_call", **entry})
+            continue
         if isinstance(content, list):
             for block in content:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
@@ -135,7 +178,7 @@ async def main() -> None:
     llm = ChatOpenAI(
         base_url="https://api.tokenfactory.nebius.com/v1/",
         api_key=os.getenv("NEBIUS_KEY"),
-        model="meta-llama/Llama-3.3-70B-Instruct",
+        model="nvidia/nemotron-3-super-120b-a12b",
         temperature=0,
     )
 
@@ -153,7 +196,10 @@ async def main() -> None:
     print(f"\n{'=' * 65}")
     print("  Query 1 — Search + Detail Fetch")
     print(f"{'=' * 65}\n")
-    r1     = agent.invoke({"messages": [("user", q1)]})
+    r1     = agent.invoke(
+        {"messages": [("user", q1)]},
+        config={"recursion_limit": 8},
+    )
     trace1 = extract_trace(r1)
     print_trace(trace1)
     output["queries"]["query_1"] = {"query": q1, "trace": trace1}
@@ -163,7 +209,10 @@ async def main() -> None:
     print(f"\n{'=' * 65}")
     print("  Query 2 — Impossible Constraint")
     print(f"{'=' * 65}\n")
-    r2     = agent.invoke({"messages": [("user", q2)]})
+    r2     = agent.invoke(
+        {"messages": [("user", q2)]},
+        config={"recursion_limit": 8},
+    )
     trace2 = extract_trace(r2)
     print_trace(trace2)
     output["queries"]["query_2"] = {"query": q2, "trace": trace2}
