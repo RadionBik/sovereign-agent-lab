@@ -152,11 +152,22 @@ def generate_event_flyer(
     Call this AFTER a venue is confirmed, as the final output step.
     Returns a URL to the generated image.
     venue_name: the confirmed pub name
-    pub_name: compatibility alias for venue_name
     guest_count: confirmed number of attendees
     event_theme: short description, e.g. 'AI Meetup, professional, Scottish'
+    pub_name: compatibility alias for venue_name
     """
     resolved_venue_name = venue_name or pub_name
+    if not resolved_venue_name or guest_count <= 0 or not event_theme.strip():
+        return json.dumps({
+            "success": False,
+            "prompt_used": "",
+            "image_url": "",
+            "error": (
+                "venue_name/pub_name is required, guest_count must be > 0, "
+                "and event_theme must be non-empty"
+            ),
+        })
+
     prompt = (
         f"Professional event flyer for {event_theme} at {resolved_venue_name}, "
         f"Edinburgh. {guest_count} guests tonight. Warm lighting, "

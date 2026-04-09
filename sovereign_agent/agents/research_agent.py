@@ -52,9 +52,11 @@ from langgraph.errors import GraphRecursionError
 from langgraph.prebuilt import create_react_agent
 
 from sovereign_agent.agents.trace_utils import (
+    STEP_LIMIT_FALLBACK,
     apply_trace_fallback,
     extract_final_answer,
     extract_trace_from_messages,
+    extract_tool_call_summary,
 )
 # Import tools from the shared tool layer
 # This import path is why the project structure matters —
@@ -121,20 +123,16 @@ def run_research_agent(task: str, max_turns: int = 8) -> dict:
             config={"recursion_limit": max_turns * 2},  # LangGraph uses steps, not turns
         )
     except GraphRecursionError:
-        fallback = (
-            "I hit the step limit before I could finish cleanly. "
-            "Please try again, relax the constraints, or allow more steps."
-        )
         return {
-            "final_answer": fallback,
+            "final_answer": STEP_LIMIT_FALLBACK,
             "tool_calls_made": [],
-            "full_trace": [{"role": "ai", "content": fallback}],
+            "full_trace": [{"role": "ai", "content": STEP_LIMIT_FALLBACK}],
             "success": False,
         }
 
     full_trace = extract_trace_from_messages(result["messages"])
     full_trace = apply_trace_fallback(full_trace)
-    tool_calls_made = [entry for entry in full_trace if entry["role"] == "tool_call"]
+    tool_calls_made = extract_tool_call_summary(full_trace)
     final_answer = extract_final_answer(full_trace)
 
     return {

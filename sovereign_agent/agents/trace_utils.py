@@ -5,6 +5,11 @@ Shared trace parsing helpers for LangGraph/LangChain agent runs.
 import json
 from typing import Any
 
+STEP_LIMIT_FALLBACK = (
+    "I hit the step limit before I could finish cleanly. "
+    "Please try again, relax the constraints, or allow more steps."
+)
+
 
 def extract_tool_calls(message: Any) -> list[dict[str, Any]]:
     """Extract structured tool-call entries from a LangChain message."""
@@ -57,6 +62,18 @@ def extract_final_answer(trace: list[dict[str, Any]]) -> str:
     return final_answer
 
 
+def extract_tool_call_summary(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return a stable summary view containing only tool name and args."""
+    return [
+        {
+            "tool": entry["tool"],
+            "args": entry.get("args", {}),
+        }
+        for entry in trace
+        if entry["role"] == "tool_call"
+    ]
+
+
 def apply_trace_fallback(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     Replace generic step-limit style answers with a deterministic fallback.
@@ -71,10 +88,7 @@ def apply_trace_fallback(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     fallback = _build_fallback_from_last_tool(trace)
     if not fallback:
-        fallback = (
-            "I hit the step limit before I could finish cleanly. "
-            "Please try again, relax the constraints, or allow more steps."
-        )
+        fallback = STEP_LIMIT_FALLBACK
 
     updated = list(trace)
     for i in range(len(updated) - 1, -1, -1):

@@ -18,7 +18,7 @@ After this exercise you'll be able to answer:
 
 THE REQUIRED EXPERIMENT
 ------------------------
-You must modify mcp_venue_server.py (change one venue's status),
+You must modify the shared venue dataset in venue_store.py (change one venue's status),
 re-run this file, and report what changed in ex4_answers.py.
 This is the most important part of the exercise — it demonstrates
 the value of the tool layer in practice, not just in theory.
@@ -47,7 +47,11 @@ from langgraph.prebuilt import create_react_agent
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from pydantic import Field, create_model
-from sovereign_agent.agents.trace_utils import apply_trace_fallback, extract_trace_from_messages
+from sovereign_agent.agents.trace_utils import (
+    STEP_LIMIT_FALLBACK,
+    apply_trace_fallback,
+    extract_trace_from_messages,
+)
 
 load_dotenv()
 
@@ -157,8 +161,7 @@ def invoke_with_fallback(agent, query: str, recursion_limit: int) -> list[dict[s
             {
                 "role": "ai",
                 "content": (
-                    "I hit the step limit before I could finish cleanly. "
-                    "Please try again, relax the constraints, or allow more steps."
+                    STEP_LIMIT_FALLBACK
                 ),
             },
         ]
@@ -203,7 +206,7 @@ async def main() -> None:
     print("\n" + "─" * 65)
     print("REQUIRED EXPERIMENT (before filling in ex4_answers.py):")
     print()
-    print("  1. Open sovereign_agent/tools/mcp_venue_server.py")
+    print("  1. Open sovereign_agent/tools/venue_store.py")
     print("  2. Change The Albanach's status from 'available' to 'full'")
     print("  3. Save and run this script again")
     print("  4. Compare the output to what you just saw")

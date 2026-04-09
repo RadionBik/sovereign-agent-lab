@@ -14,18 +14,18 @@ QUERY_1_VENUE_ADDRESS = "1 Dalry Road, Edinburgh"
 QUERY_2_FINAL_ANSWER  = "I searched the Edinburgh venue database for venues that can hold at least 300 guests with a vegan menu, and there are currently no matches."
 
 # ── The experiment ─────────────────────────────────────────────────────────
-# Required: modify venue_server.py, rerun, revert.
+# Required: modify the shared venue data, rerun, revert.
 
 EX4_EXPERIMENT_DONE = True   # True or False
 
 # What changed, and which files did or didn't need updating? Min 30 words.
 EX4_EXPERIMENT_RESULT = """
-I changed only `sovereign_agent/tools/mcp_venue_server.py` and marked The Albanach
-as `full`, then re-ran the client. The client code did not need any data changes.
-After that, Query 1 no longer returned both Albanach and Haymarket as candidates.
-It only returned The Haymarket Vaults, because the filtering now happened through
-the updated MCP server state. That is the practical point of MCP here: the client
-kept the same interface, but the shared tool layer changed the behaviour.
+I changed the shared venue data and marked The Albanach as `full`, then re-ran
+the client. The MCP client code did not need any updates, because it still
+discovered and called the same tools through the same interface. After the
+change, Query 1 no longer returned both Albanach and Haymarket as candidates.
+It only returned The Haymarket Vaults, which showed that changing the shared
+tool layer changed the behaviour without requiring client-side rewrites.
 """
 
 # ── MCP vs hardcoded ───────────────────────────────────────────────────────
