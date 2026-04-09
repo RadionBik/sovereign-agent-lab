@@ -42,11 +42,12 @@ from typing import Any
 from dotenv import load_dotenv
 from langchain_core.tools import StructuredTool
 from langchain_openai import ChatOpenAI
+from langgraph.errors import GraphRecursionError
 from langgraph.prebuilt import create_react_agent
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from pydantic import Field, create_model
-from sovereign_agent.agents.trace_utils import extract_trace_from_messages
+from sovereign_agent.agents.trace_utils import apply_trace_fallback, extract_trace_from_messages
 
 load_dotenv()
 
@@ -143,6 +144,26 @@ def print_trace(trace: list) -> None:
             print(f"  [{entry['role'].upper()}]\n  {content}\n")
 
 
+def invoke_with_fallback(agent, query: str, recursion_limit: int) -> list[dict[str, Any]]:
+    try:
+        result = agent.invoke(
+            {"messages": [("user", query)]},
+            config={"recursion_limit": recursion_limit},
+        )
+        return apply_trace_fallback(extract_trace_from_messages(result["messages"]))
+    except GraphRecursionError:
+        return [
+            {"role": "human", "content": query},
+            {
+                "role": "ai",
+                "content": (
+                    "I hit the step limit before I could finish cleanly. "
+                    "Please try again, relax the constraints, or allow more steps."
+                ),
+            },
+        ]
+
+
 async def main() -> None:
     llm = ChatOpenAI(
         base_url="https://api.tokenfactory.nebius.com/v1/",
@@ -165,11 +186,7 @@ async def main() -> None:
     print(f"\n{'=' * 65}")
     print("  Query 1 — Search + Detail Fetch")
     print(f"{'=' * 65}\n")
-    r1     = agent.invoke(
-        {"messages": [("user", q1)]},
-        config={"recursion_limit": 8},
-    )
-    trace1 = extract_trace_from_messages(r1["messages"])
+    trace1 = invoke_with_fallback(agent, q1, recursion_limit=8)
     print_trace(trace1)
     output["queries"]["query_1"] = {"query": q1, "trace": trace1}
 
@@ -178,11 +195,7 @@ async def main() -> None:
     print(f"\n{'=' * 65}")
     print("  Query 2 — Impossible Constraint")
     print(f"{'=' * 65}\n")
-    r2     = agent.invoke(
-        {"messages": [("user", q2)]},
-        config={"recursion_limit": 8},
-    )
-    trace2 = extract_trace_from_messages(r2["messages"])
+    trace2 = invoke_with_fallback(agent, q2, recursion_limit=8)
     print_trace(trace2)
     output["queries"]["query_2"] = {"query": q2, "trace": trace2}
 
