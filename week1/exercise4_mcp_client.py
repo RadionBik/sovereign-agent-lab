@@ -18,7 +18,7 @@ After this exercise you'll be able to answer:
 
 THE REQUIRED EXPERIMENT
 ------------------------
-You must modify mcp_venue_server.py (change one venue's status),
+You must modify the shared venue dataset in venue_store.py (change one venue's status),
 re-run this file, and report what changed in ex4_answers.py.
 This is the most important part of the exercise — it demonstrates
 the value of the tool layer in practice, not just in theory.
@@ -37,13 +37,21 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 from langchain_core.tools import StructuredTool
 from langchain_openai import ChatOpenAI
+from langgraph.errors import GraphRecursionError
 from langgraph.prebuilt import create_react_agent
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from pydantic import Field, create_model
+from sovereign_agent.agents.trace_utils import (
+    STEP_LIMIT_FALLBACK,
+    apply_trace_fallback,
+    extract_trace_from_messages,
+)
 
 load_dotenv()
 
@@ -78,6 +86,28 @@ def _make_mcp_caller(tool_name: str, server_script: str):
     return call
 
 
+def _build_args_schema(tool: Any):
+    schema = getattr(tool, "inputSchema", None) or getattr(tool, "input_schema", None) or {}
+    properties = schema.get("properties", {})
+    required = set(schema.get("required", []))
+
+    type_map = {
+        "string": str,
+        "integer": int,
+        "number": float,
+        "boolean": bool,
+    }
+
+    fields = {}
+    for name, spec in properties.items():
+        py_type = type_map.get(spec.get("type"), Any)
+        default = ... if name in required else None
+        fields[name] = (py_type, Field(default=default, description=spec.get("description", "")))
+
+    model_name = f"{tool.name}Arguments"
+    return create_model(model_name, **fields)
+
+
 async def discover_tools(server_script: str) -> list:
     """
     Connect once, list all tools, and wrap each as a LangChain StructuredTool.
@@ -93,30 +123,17 @@ async def discover_tools(server_script: str) -> list:
             raw   = await session.list_tools()
             tools = []
             for t in raw.tools:
+                args_schema = _build_args_schema(t)
                 lc_tool = StructuredTool.from_function(
                     func=_make_mcp_caller(t.name, server_script),
                     name=t.name,
                     description=t.description or f"MCP tool: {t.name}",
+                    args_schema=args_schema,
                 )
                 tools.append(lc_tool)
             return tools, [t.name for t in raw.tools]
 
-
 # ─── Agent queries ────────────────────────────────────────────────────────────
-
-def extract_trace(result: dict) -> list:
-    trace = []
-    for m in result["messages"]:
-        role    = getattr(m, "type", "unknown")
-        content = m.content
-        if isinstance(content, list):
-            for block in content:
-                if isinstance(block, dict) and block.get("type") == "tool_use":
-                    trace.append({"role": "tool_call", "tool": block["name"],
-                                  "args": block.get("input", {})})
-        elif content:
-            trace.append({"role": role, "content": str(content)})
-    return trace
 
 
 def print_trace(trace: list) -> None:
@@ -131,11 +148,30 @@ def print_trace(trace: list) -> None:
             print(f"  [{entry['role'].upper()}]\n  {content}\n")
 
 
+def invoke_with_fallback(agent, query: str, recursion_limit: int) -> list[dict[str, Any]]:
+    try:
+        result = agent.invoke(
+            {"messages": [("user", query)]},
+            config={"recursion_limit": recursion_limit},
+        )
+        return apply_trace_fallback(extract_trace_from_messages(result["messages"]))
+    except GraphRecursionError:
+        return [
+            {"role": "human", "content": query},
+            {
+                "role": "ai",
+                "content": (
+                    STEP_LIMIT_FALLBACK
+                ),
+            },
+        ]
+
+
 async def main() -> None:
     llm = ChatOpenAI(
         base_url="https://api.tokenfactory.nebius.com/v1/",
         api_key=os.getenv("NEBIUS_KEY"),
-        model="meta-llama/Llama-3.3-70B-Instruct",
+        model="nvidia/nemotron-3-super-120b-a12b",
         temperature=0,
     )
 
@@ -153,8 +189,7 @@ async def main() -> None:
     print(f"\n{'=' * 65}")
     print("  Query 1 — Search + Detail Fetch")
     print(f"{'=' * 65}\n")
-    r1     = agent.invoke({"messages": [("user", q1)]})
-    trace1 = extract_trace(r1)
+    trace1 = invoke_with_fallback(agent, q1, recursion_limit=8)
     print_trace(trace1)
     output["queries"]["query_1"] = {"query": q1, "trace": trace1}
 
@@ -163,8 +198,7 @@ async def main() -> None:
     print(f"\n{'=' * 65}")
     print("  Query 2 — Impossible Constraint")
     print(f"{'=' * 65}\n")
-    r2     = agent.invoke({"messages": [("user", q2)]})
-    trace2 = extract_trace(r2)
+    trace2 = invoke_with_fallback(agent, q2, recursion_limit=8)
     print_trace(trace2)
     output["queries"]["query_2"] = {"query": q2, "trace": trace2}
 
@@ -172,7 +206,7 @@ async def main() -> None:
     print("\n" + "─" * 65)
     print("REQUIRED EXPERIMENT (before filling in ex4_answers.py):")
     print()
-    print("  1. Open sovereign_agent/tools/mcp_venue_server.py")
+    print("  1. Open sovereign_agent/tools/venue_store.py")
     print("  2. Change The Albanach's status from 'available' to 'full'")
     print("  3. Save and run this script again")
     print("  4. Compare the output to what you just saw")

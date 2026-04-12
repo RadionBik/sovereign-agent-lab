@@ -34,42 +34,12 @@ about failures depends entirely on what these functions return.
 """
 
 import json
+import os
+
 import requests
 from langchain_core.tools import tool
-
-# ─── Venue database ───────────────────────────────────────────────────────────
-# In Week 2 this gets replaced with a real web search.
-# For now, it's a small hardcoded database so we can focus on the agent loop.
-#
-# Key design note: The Bow Bar has status="full". This is intentional —
-# it creates a realistic failure case for the agent to navigate.
-
-VENUES = {
-    "The Albanach": {
-        "capacity": 180,
-        "vegan": True,
-        "status": "available",
-        "address": "2 Hunter Square, Edinburgh",
-    },
-    "The Haymarket Vaults": {
-        "capacity": 160,
-        "vegan": True,
-        "status": "available",
-        "address": "1 Dalry Road, Edinburgh",
-    },
-    "The Guilford Arms": {
-        "capacity": 200,
-        "vegan": False,
-        "status": "available",
-        "address": "1 West Register Street, Edinburgh",
-    },
-    "The Bow Bar": {
-        "capacity": 80,
-        "vegan": True,
-        "status": "full",
-        "address": "80 West Bow, Edinburgh",
-    },
-}
+from openai import OpenAI
+from sovereign_agent.tools.venue_store import VENUES, get_venue
 
 
 @tool
@@ -85,7 +55,7 @@ def check_pub_availability(
     Do NOT use this to browse or search — you must already know the pub name.
     Known venues: The Albanach, The Haymarket Vaults, The Guilford Arms, The Bow Bar.
     """
-    venue = VENUES.get(pub_name)
+    venue = get_venue(pub_name)
     if not venue:
         return json.dumps({
             "success": False,
@@ -171,7 +141,12 @@ def calculate_catering_cost(guests: int, price_per_head_gbp: float) -> str:
 
 
 @tool
-def generate_event_flyer(venue_name: str, guest_count: int, event_theme: str) -> str:
+def generate_event_flyer(
+    venue_name: str = "",
+    guest_count: int = 0,
+    event_theme: str = "",
+    pub_name: str = "",
+) -> str:
     """
     Generate a promotional event flyer image for the confirmed Edinburgh venue.
     Call this AFTER a venue is confirmed, as the final output step.
@@ -179,47 +154,47 @@ def generate_event_flyer(venue_name: str, guest_count: int, event_theme: str) ->
     venue_name: the confirmed pub name
     guest_count: confirmed number of attendees
     event_theme: short description, e.g. 'AI Meetup, professional, Scottish'
+    pub_name: compatibility alias for venue_name
     """
-    # ── TODO: Replace this stub with a real images.generate() call ───────────
-    #
-    # 1. Import OpenAI at the top of this file:
-    #      from openai import OpenAI
-    #      import os
-    #
-    # 2. Create the client:
-    #      client = OpenAI(
-    #          base_url="https://api.tokenfactory.nebius.com/v1/",
-    #          api_key=os.getenv("NEBIUS_KEY"),
-    #      )
-    #
-    # 3. Build the prompt — include venue name, guest count, event theme:
-    #      prompt = (
-    #          f"Professional event flyer for {event_theme} at {venue_name}, "
-    #          f"Edinburgh. {guest_count} guests tonight. Warm lighting, "
-    #          f"Scottish architecture background, clean modern typography."
-    #      )
-    #
-    # 4. Call the image API:
-    #      response = client.images.generate(
-    #          model="black-forest-labs/flux-schnell",
-    #          prompt=prompt,
-    #          n=1,
-    #      )
-    #      url = response.data[0].url
-    #
-    # 5. Return a dict with at minimum: success, prompt_used, image_url
-    #    On failure, return: success=False, error=str(e), prompt_used, image_url=""
-    #
-    # When implemented, the mechanical check in grade.py will pass automatically.
-    # ──────────────────────────────────────────────────────────────────────────
+    resolved_venue_name = venue_name or pub_name
+    if not resolved_venue_name or guest_count <= 0 or not event_theme.strip():
+        return json.dumps({
+            "success": False,
+            "prompt_used": "",
+            "image_url": "",
+            "error": (
+                "venue_name/pub_name is required, guest_count must be > 0, "
+                "and event_theme must be non-empty"
+            ),
+        })
 
     prompt = (
-        f"Professional event flyer for {event_theme} at {venue_name}, "
-        f"Edinburgh. {guest_count} guests."
+        f"Professional event flyer for {event_theme} at {resolved_venue_name}, "
+        f"Edinburgh. {guest_count} guests tonight. Warm lighting, "
+        "Scottish architecture background, clean modern typography."
     )
-    return json.dumps({
-        "success": False,
-        "error": "STUB — see TODO in sovereign_agent/tools/venue_tools.py",
-        "prompt_used": prompt,
-        "image_url": "",
-    })
+
+    try:
+        client = OpenAI(
+            base_url="https://api.tokenfactory.nebius.com/v1/",
+            api_key=os.getenv("NEBIUS_KEY"),
+        )
+        response = client.images.generate(
+            model="black-forest-labs/flux-schnell",
+            prompt=prompt,
+            n=1,
+        )
+        image_url = response.data[0].url if response.data else ""
+        return json.dumps({
+            "success": bool(image_url),
+            "prompt_used": prompt,
+            "image_url": image_url,
+            "error": "" if image_url else "Image API returned no URL",
+        })
+    except Exception as exc:
+        return json.dumps({
+            "success": False,
+            "prompt_used": prompt,
+            "image_url": "",
+            "error": str(exc),
+        })

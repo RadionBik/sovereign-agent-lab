@@ -44,12 +44,20 @@ The agent picks up the new capability automatically — no other changes needed.
     ]
 """
 
-import json
 import os
+
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
+from langgraph.errors import GraphRecursionError
 from langgraph.prebuilt import create_react_agent
 
+from sovereign_agent.agents.trace_utils import (
+    STEP_LIMIT_FALLBACK,
+    apply_trace_fallback,
+    extract_final_answer,
+    extract_trace_from_messages,
+    extract_tool_call_summary,
+)
 # Import tools from the shared tool layer
 # This import path is why the project structure matters —
 # sovereign_agent/ is a Python package that can be imported from anywhere
@@ -69,7 +77,7 @@ load_dotenv()
 llm = ChatOpenAI(
     base_url="https://api.tokenfactory.nebius.com/v1/",
     api_key=os.getenv("NEBIUS_KEY"),
-    model="meta-llama/Llama-3.3-70B-Instruct",
+    model="nvidia/nemotron-3-super-120b-a12b",
     temperature=0,
 )
 
@@ -109,35 +117,23 @@ def run_research_agent(task: str, max_turns: int = 8) -> dict:
     This return shape is the contract that Week 2+ code will depend on.
     Do not change the key names.
     """
-    result = _agent.invoke(
-        {"messages": [("user", task)]},
-        config={"recursion_limit": max_turns * 2},  # LangGraph uses steps, not turns
-    )
+    try:
+        result = _agent.invoke(
+            {"messages": [("user", task)]},
+            config={"recursion_limit": max_turns * 2},  # LangGraph uses steps, not turns
+        )
+    except GraphRecursionError:
+        return {
+            "final_answer": STEP_LIMIT_FALLBACK,
+            "tool_calls_made": [],
+            "full_trace": [{"role": "ai", "content": STEP_LIMIT_FALLBACK}],
+            "success": False,
+        }
 
-    tool_calls_made = []
-    full_trace      = []
-    final_answer    = ""
-
-    for m in result["messages"]:
-        role    = getattr(m, "type", "unknown")
-        content = m.content
-
-        # Tool-call messages have structured list content
-        if isinstance(content, list):
-            for block in content:
-                if isinstance(block, dict) and block.get("type") == "tool_use":
-                    entry = {
-                        "tool": block["name"],
-                        "args": block.get("input", {}),
-                    }
-                    tool_calls_made.append(entry)
-                    full_trace.append({"role": "tool_call", **entry})
-            continue
-
-        if content:
-            full_trace.append({"role": role, "content": str(content)})
-            if role == "ai":
-                final_answer = str(content)
+    full_trace = extract_trace_from_messages(result["messages"])
+    full_trace = apply_trace_fallback(full_trace)
+    tool_calls_made = extract_tool_call_summary(full_trace)
+    final_answer = extract_final_answer(full_trace)
 
     return {
         "final_answer":    final_answer,
